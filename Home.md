@@ -33,7 +33,7 @@ GET /backups/:backup
 Notice the 4th route is using a [route parameter]() with a regular expression restriction.
 
 Each route is assigned to a controller's action (how to create them is explained later) and optionally a name is assigned to the route. The name allows us
-to refer to the route without using the path which might be change.
+to refer to the route without using the path which might change.
 
 
 ### Gates
@@ -93,7 +93,7 @@ export class BackupController extends Controller {
 
 ```
 
-`show` is being used an action for the route `[GET] /backups/:backup`. An action must use the `@Validate()` decorator which will be explained later. If an action doesn't use `@Validate()` decorator, a 501 response will be returned.
+`show` is being used as an action for the route `[GET] /backups/:backup`. An action must use the `@Validate()` decorator which will be explained later. If an action doesn't use `@Validate()` decorator, a 501 response will be returned.
 
 Moreover, controllers might use the `make()` method to initialize some variables during controller bootstrapping (before executing the action). Usually this method is used to load services which are used by all controller actions.
 
