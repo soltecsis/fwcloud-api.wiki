@@ -1,1 +1,1 @@
-[FWCloud](https://fwcloud.net) - &copy; [SOLTECSIS, S.L.](https://soltecsis.com)
+[FWCloud](https://fwcloud.net) - Developed by &copy; [SOLTECSIS](https://soltecsis.com)
