@@ -1,2 +1,1 @@
-SOLTECSIS SOLUCIONES TECNOLOGICAS, S.L.
-http://www.soltecsis.com
+&copy; (SOLTECSIS)[http://www.soltecsis.com]
