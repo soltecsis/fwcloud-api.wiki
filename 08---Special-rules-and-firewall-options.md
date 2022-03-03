@@ -6,8 +6,8 @@ These are the available special rules and the code assigned to each one:
 - 2 : Catch all.
 - 3 : Docker compatibility.
 - 4 : CrowdSec compatibility.
-- 4 : Fail2Ban compatibility.
-- 5 : Hook script.
+- 5 : Fail2Ban compatibility.
+- 6 : Hook script.
 
 # Firewall options
 Some os these special rules are created/removed by means of the `options` field of the `firewall` table, used for store firewall's information. This `options` field is a 16 bits flags map for enable/disable firewall options.
