@@ -35,6 +35,7 @@ As you know, we use TypeScript thus before running `fwcloud` we must compile the
 For use `fwcli`, code must be compiled first too. So, let's do it:
 
 ```
+npm install
 npm run build
 ```
 
