@@ -2,11 +2,6 @@
 
 This page documents the full process used in FWCloud-API to maintain OpenAPI documentation.
 
-It follows the project architecture described in the wiki:
-- Routing: `03---Routing`
-- Controllers: `04---Controllers`
-- API call documentation: `06---API-Call-Documentation`
-
 ## Goal
 Generate accurate OpenAPI docs from real runtime behavior, without introducing fake endpoints or changing business logic.
 
