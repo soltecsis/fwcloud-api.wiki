@@ -2,6 +2,11 @@
 
 This page documents the full process used in FWCloud-API to maintain OpenAPI documentation.
 
+It follows the project architecture described in the wiki:
+- Routing: `03---Routing`
+- Controllers: `04---Controllers`
+- API call documentation: `06---API-Call-Documentation`
+
 ## Goal
 Generate accurate OpenAPI docs from real runtime behavior, without introducing fake endpoints or changing business logic.
 
@@ -175,6 +180,110 @@ Recommended order:
 2. Local request/response/error interfaces
 3. Class decorators (`@Route`, `@Tags`, `@Security`)
 4. Methods in similar order to route file
+
+### 3.1) Legacy controller construction example
+Example goal: document these legacy routes from `src/routes/user/customer.js`:
+- `PUT /customer/get`
+- `PUT /customer/restricted`
+
+Example `src/controllers/legacy/customer-legacy.controller.ts` skeleton:
+
+```ts
+import { Body, Example, Put, Response, Route, Security, SuccessResponse, Tags } from 'tsoa';
+
+interface LegacyCustomerErrorResponse {
+  fwcErr?: number;
+  msg?: string;
+}
+
+interface LegacyCustomerRequest {
+  customer: number;
+}
+
+interface LegacyCustomerResponse {
+  id: number;
+  name: string;
+  addr: string;
+  phone: string;
+  email: string;
+  web: string;
+  created_at: string;
+  updated_at: string;
+  created_by: number;
+  updated_by: number;
+}
+
+interface LegacyCustomerRestrictionResponse {
+  result: boolean;
+  restrictions: Record<string, boolean>;
+}
+
+@Route('customer')
+@Tags('customer')
+@Security('sessionCookie')
+export class CustomerLegacyController {
+  /**
+   * Get customer data.
+   * @summary Get customer data.
+   * @example requestBody { "customer": 2 }
+   */
+  @Put('get')
+  @SuccessResponse('200', 'Get customer data')
+  @Example<LegacyCustomerResponse>({
+    id: 2,
+    name: 'FWCloud.net',
+    addr: 'C/Carrasca, 7 - 03590 Altea (Alicante) - Spain',
+    phone: '+34 966 446 046',
+    email: 'info@fwcloud.net',
+    web: 'https://fwcloud.net',
+    created_at: '2019-05-13T10:40:36.000Z',
+    updated_at: '2019-05-13T10:40:36.000Z',
+    created_by: 0,
+    updated_by: 0,
+  })
+  @Response<LegacyCustomerErrorResponse>(400, 'Legacy endpoint error', {
+    fwcErr: 1002,
+    msg: 'Not found',
+  })
+  public async get(@Body() requestBody?: LegacyCustomerRequest): Promise<LegacyCustomerResponse> {
+    return {
+      id: 2,
+      name: 'FWCloud.net',
+      addr: 'C/Carrasca, 7 - 03590 Altea (Alicante) - Spain',
+      phone: '+34 966 446 046',
+      email: 'info@fwcloud.net',
+      web: 'https://fwcloud.net',
+      created_at: '2019-05-13T10:40:36.000Z',
+      updated_at: '2019-05-13T10:40:36.000Z',
+      created_by: 0,
+      updated_by: 0,
+    };
+  }
+
+  /**
+   * Check that there are no restrictions for customer deletion.
+   * @summary Restrictions for customer deletion.
+   * @example requestBody { "customer": 10 }
+   */
+  @Put('restricted')
+  @SuccessResponse('204', 'No deletion restrictions')
+  @Response<LegacyCustomerRestrictionResponse>(403, 'Legacy endpoint restriction', {
+    result: true,
+    restrictions: {
+      CustomerHasUsers: true,
+    },
+  })
+  public async restricted(@Body() requestBody?: LegacyCustomerRequest): Promise<void> {
+    return;
+  }
+}
+```
+
+What this example illustrates:
+- how to map `router.put('/get')` and `router.put('/restricted')` to TSOA decorators
+- how to model legacy error envelopes (`fwcErr`, `msg`)
+- how to represent restriction responses (`403`) and no-content success (`204`)
+- how to keep legacy documentation controllers side-effect free
 
 ### 4) Map router definitions to decorators exactly
 - `router.post('/login', ...)` -> `@Post('login')`
