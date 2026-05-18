@@ -1,44 +1,106 @@
 # OpenAPI documentation with TSOA
 
-This page explains the full workflow used by FWCloud-API to generate and maintain OpenAPI documentation.
+This page documents the full process used in FWCloud-API to maintain OpenAPI documentation.
 
-## Scope
-This process documents real API endpoints from project code and generates:
+It follows the project architecture described in the wiki:
+- Routing: `03---Routing`
+- Controllers: `04---Controllers`
+- API call documentation: `06---API-Call-Documentation`
+
+## Goal
+Generate accurate OpenAPI docs from real runtime behavior, without introducing fake endpoints or changing business logic.
+
+Generated artifacts:
 - `docs/openapi/openapi.json`
 - `docs/openapi/openapi.html`
 
-It covers both:
-- Modern routes (`src/routes/routes.ts` + `src/controllers/**`)
-- Legacy routes (`src/routes/**.js` documented through `src/controllers/legacy/*.legacy.controller.ts`)
-
-## Files involved
+## Inputs and outputs
+Primary inputs:
+- Modern routing: `src/routes/routes.ts`
+- Legacy routing: `src/routes/**.js`
+- Modern controllers: `src/controllers/**`
+- Legacy documentation controllers: `src/controllers/legacy/*.legacy.controller.ts`
 - TSOA config: `tsoa.json`
-- OpenAPI generation script: `scripts/openapi/generate-ts-openapi.cjs`
-- OpenAPI introduction text: `docs/openapi/INTRODUCTION.md`
-- Main scripts (`package.json`):
+
+Primary outputs:
+- OpenAPI spec: `docs/openapi/openapi.json`
+- ReDoc HTML: `docs/openapi/openapi.html`
+- Optional generated routes artifact: `docs/openapi/routes/routes.ts`
+
+## Scripts
 
 ```
 npm run openapi:tsoa:spec
 npm run openapi:redoc:html
 npm run openapi:redoc:build
 npm run openapi:tsoa:routes
+npm run build
 ```
 
-## Workflow
-### 1) Identify the real endpoint first
-Before writing documentation, find the endpoint in code:
-- For modern endpoints: start in `src/routes/routes.ts` and map route -> controller action.
-- For legacy endpoints: start in `src/routes/**.js` and map behavior (payload, validations, errors).
+What each script does:
+- `openapi:tsoa:spec`: runs `tsoa spec` and injects `docs/openapi/INTRODUCTION.md` into `info.description`.
+- `openapi:redoc:html`: builds static HTML from `openapi.json`.
+- `openapi:redoc:build`: runs spec + HTML generation.
+- `openapi:tsoa:routes`: generates `docs/openapi/routes/routes.ts` (useful extra validation, not required for HTML publishing).
 
-Documentation must follow runtime behavior. Do not invent endpoints only for OpenAPI.
+## Decision matrix: legacy vs non-legacy
+Use this rule first:
+- If endpoint is defined in `src/routes/routes.ts` and handled by a TypeScript controller in `src/controllers/**`, treat it as non-legacy.
+- If endpoint is defined in `src/routes/**.js`, treat it as legacy and document it in `src/controllers/legacy/*.legacy.controller.ts`.
 
-### 2) Add/adjust TSOA decorators in the controller
-Use the real controller action and add the necessary decorators:
-- Class decorators: `@Route`, `@Tags`, optionally `@Security`
-- Method decorators: `@OperationId`, `@Get/@Post/@Put/@Delete`, `@SuccessResponse`, `@Response`, `@Example`
-- Parameter decorators when needed: `@Path`, `@Query`, `@Body`, `@Request`
+Do not mix both flows for the same endpoint.
 
-Minimal example:
+## Unified baseline workflow
+1. Locate the real runtime endpoint first.
+2. Map route -> controller class -> method.
+3. Document in the correct controller type (non-legacy or legacy).
+4. Verify controller is included by `controllerPathGlobs` in `tsoa.json`.
+5. Regenerate OpenAPI artifacts.
+6. Validate result in `openapi.json`, `openapi.html`, and project build.
+
+## Non-legacy flow (detailed)
+This section applies to endpoints handled by modern TypeScript controllers.
+
+### 1) Locate route in `src/routes/routes.ts`
+Find the exact route statement and resolve full path from prefixes.
+
+Example in this repo:
+
+```ts
+router.prefix('/ping', (router: RouterParser) => {
+  router.put('/', PingController, 'ping').name('ping.pong');
+});
+```
+
+Resolved endpoint:
+- Method: `PUT`
+- Path: `/ping`
+- Controller action: `PingController.ping`
+
+### 2) Locate and document the real controller method
+Open the real controller and add or verify TSOA decorators there.
+Do not create a separate documentation-only controller for non-legacy endpoints.
+
+### 3) Keep runtime validation conventions
+According to project controller conventions, action methods should use `@Validate()` (or `@Validate(DTO)` / `@ValidateQuery(DTO)` where applicable).
+TSOA decorators document behavior; runtime validation decorators enforce request validation.
+
+### 4) Add complete TSOA metadata
+Typical non-legacy method needs:
+- Class decorators: `@Route`, `@Tags`, usually `@Security('sessionCookie')`
+- Method decorators: `@OperationId`, HTTP decorator, `@SuccessResponse`, `@Response`, `@Example`
+- Parameter decorators where needed: `@Path`, `@Query`, `@Body`, `@Request`
+
+### 5) Non-legacy illustrative example (real repo endpoint)
+Route source (`src/routes/routes.ts`):
+
+```ts
+router.prefix('/ping', (router: RouterParser) => {
+  router.put('/', PingController, 'ping').name('ping.pong');
+});
+```
+
+Controller documentation (`src/controllers/ping/ping.controller.ts`):
 
 ```ts
 @Route('ping')
@@ -49,71 +111,145 @@ export class PingController extends Controller {
   @OperationId('Ping session keepalive.')
   @Put('')
   @SuccessResponse('200', 'Ping processed')
-  @Example({ status: 200, response: 'OK', message: '', data: null })
+  @Example<PingApiEnvelopeResponse>({
+    status: 200,
+    response: 'OK',
+    message: '',
+    data: null,
+  })
+  @Response<{ message: string }>('default', 'Unexpected error')
   public async ping(@Request() request: ExpressRequest): Promise<ResponseBuilder> {
     return ResponseBuilder.buildResponse().status(200);
   }
 }
 ```
 
-### 3) Ensure controller is included in TSOA scan
-Verify `controllerPathGlobs` in `tsoa.json` includes the controller file.
-If a controller is not included there, it will not be present in `openapi.json`.
+Why this is correct:
+- Route path `/ping` maps cleanly to `@Route('ping') + @Put('')`.
+- Method and controller match runtime route mapping.
+- Security and responses are explicit.
+- Example payload improves generated docs readability.
 
-### 4) Generate OpenAPI spec
+### 6) Register non-legacy controller in `tsoa.json`
+If you document a non-legacy controller not currently scanned by TSOA, add it to `controllerPathGlobs`.
+If it is not scanned, it will not appear in `openapi.json`.
+
+### 7) Keep tags and grouping consistent
+If you add a new functional area, update:
+- `spec.spec.tags`
+- `x-tagGroups`
+
+in `tsoa.json`, so docs navigation remains clean.
+
+### 8) Validate non-legacy docs
 Run:
 
 ```
 npm run openapi:tsoa:spec
-```
-
-This command runs `tsoa spec` and then injects `docs/openapi/INTRODUCTION.md` into `info.description` of `docs/openapi/openapi.json`.
-
-### 5) Build static HTML documentation
-Run:
-
-```
 npm run openapi:redoc:html
-```
-
-Or run both steps together:
-
-```
-npm run openapi:redoc:build
-```
-
-### 6) Optional: generate TSOA routes artifact
-Run:
-
-```
 npm run openapi:tsoa:routes
-```
-
-This generates `docs/openapi/routes/routes.ts`. It is useful as an extra TSOA validation artifact, but it is not required to build `openapi.json` and `openapi.html`.
-
-### 7) Validate project build
-Recommended final check:
-
-```
 npm run build
 ```
 
-## Legacy endpoints notes
-For legacy documentation:
-- Keep documentation controllers under `src/controllers/legacy/*.legacy.controller.ts`.
-- Reuse real legacy request/response and error shapes.
-- Keep tags consistent with project domains (`user`, `customer`, `firewall`, `cluster`, `fwcloud`, etc.).
+Then verify:
+- path exists with expected method
+- operationId is readable
+- request/response schemas and examples are correct
+- security requirements are correct
 
-## Tags and grouping
-Tags and visual grouping for docs are configured in `tsoa.json` (`spec.spec.tags` and `x-tagGroups`).
-Keep names stable and consistent across modern and legacy endpoints.
+## Legacy flow (detailed)
+This section applies to endpoints defined in `src/routes/**.js`.
+
+### 1) Identify the legacy family controller
+If you create a new family, add `src/controllers/legacy/<name>-legacy.controller.ts` and keep class name pattern `<Name>LegacyController`.
+
+### 2) Extract real endpoint contract from legacy route code
+From `src/routes/**.js`, capture:
+- method and path (`router.get/post/put/delete`)
+- request fields (`req.body`, `req.params`, `req.query`)
+- status codes used in `res.status(...)`
+- success payload shape
+- error payload shape (`fwcErr`, `msg`, restrictions)
+- access behavior (session, restricted middleware, admin-only behavior, etc.)
+
+Use route JSDoc `@apiParam`, `@apiSuccessExample`, `@apiErrorExample` as primary source for examples.
+
+### 3) Build the legacy controller file in consistent order
+Recommended order:
+1. TSOA imports
+2. Local request/response/error interfaces
+3. Class decorators (`@Route`, `@Tags`, `@Security`)
+4. Methods in similar order to route file
+
+### 4) Map router definitions to decorators exactly
+- `router.post('/login', ...)` -> `@Post('login')`
+- `router.post('', ...)` or `router.post('/', ...)` -> `@Post('/')`
+- `router.put('/get', ...)` -> `@Put('get')`
+- `router.get('/all/get', ...)` -> `@Get('all/get')`
+
+Avoid duplicated segments between `@Route(...)` and method path.
+
+### 5) Apply security decorators carefully
+Default legacy pattern used in repo:
+- class level: `@Security('sessionCookie')`
+- unauthenticated login endpoints: `@NoSecurity()`
+- mutating operations requiring confirmation token:
+  - `@Security({ sessionCookie: [], confirmToken: [] })`
+
+Match runtime behavior, not assumptions.
+
+### 6) Type legacy request/response contracts explicitly
+Conventions already used in legacy controllers:
+- `LegacyXRequest` per action payload
+- `LegacyXResponse` for success payloads
+- `LegacyXErrorResponse` with `fwcErr` and `msg`
+- `Promise<void>` for `204` endpoints
+- union response types when endpoint has multiple valid success shapes
+
+### 7) Document success and error variants per method
+Each method should include:
+- `@SuccessResponse(...)`
+- at least one `@Example<...>(...)` for success payload
+- `@Response<...>(status, ...)` for known errors/restrictions
+
+Typical legacy patterns in this repo:
+- `400` with `{ fwcErr, msg }`
+- `401` login errors
+- `403` restriction responses
+- `204` no-content success
+
+### 8) Keep legacy controllers documentation-only
+Controllers under `src/controllers/legacy` are OpenAPI documentation artifacts.
+They should not execute runtime business logic, DB access, or side effects.
+
+### 9) Validate legacy additions
+Run:
+
+```
+npm run openapi:tsoa:spec
+npm run openapi:redoc:html
+npm run openapi:tsoa:routes
+npm run build
+```
+
+Verify:
+- endpoint path/method exists
+- security is correct
+- examples match legacy behavior
+- tags are consistent
+
+## Final verification checklist
+- Endpoint exists in runtime routing code.
+- Correct flow used (legacy vs non-legacy).
+- Decorators map exactly to route behavior.
+- Controller is included in `controllerPathGlobs`.
+- `openapi.json` and `openapi.html` regenerated.
+- Build passes.
 
 ## Common mistakes
-- Documenting an action that is not connected to a real route.
-- Duplicating path segments with `@Route(...)` and method path.
-- Forgetting to include controller in `controllerPathGlobs`.
-- Treating old `openapi.json` examples as source of truth instead of current code behavior.
-
-## CI note
-The OpenAPI docs workflows build docs with `npm run openapi:redoc:build`.
-This means spec + ReDoc HTML generation is the required publication path.
+- Documenting endpoint in wrong flow (legacy vs non-legacy).
+- Duplicating path prefixes between class and method decorators.
+- Forgetting to update `controllerPathGlobs` for new documented controllers.
+- Missing `@NoSecurity()` for login-like legacy endpoints.
+- Missing confirm-token override for mutating operations.
+- Using examples that do not match actual runtime payload shapes.
